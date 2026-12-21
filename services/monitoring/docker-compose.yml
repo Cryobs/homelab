@@ -1,25 +1,154 @@
 services:
+
+  # -------------------------
+  # PROMETHEUS
+  # -------------------------
+
   prometheus:
     image: prom/prometheus:latest
     container_name: prometheus
     restart: unless-stopped
+
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+
     ports:
       - "9090:9090"
+
     volumes:
       - /mnt/cryobs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
+
+    depends_on:
+      - node-exporter
+      - cadvisor
+      - blackbox-exporter
+
+
+  # -------------------------
+  # GRAFANA
+  # -------------------------
 
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
     restart: unless-stopped
+
     ports:
       - "3000:3000"
+
     volumes:
       - grafana_data:/var/lib/grafana
+      - /mnt/cryobs/grafana/provisioning:/etc/grafana/provisioning:ro
+
     depends_on:
       - prometheus
+      - loki
+
+
+  # -------------------------
+  # NODE EXPORTER
+  # -------------------------
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host
+
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro,rslave
+
+
+  # -------------------------
+  # CADVISOR
+  # -------------------------
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+
+    privileged: true
+
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+
+
+  # -------------------------
+  # BLACKBOX EXPORTER
+  # -------------------------
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: blackbox-exporter
+    restart: unless-stopped
+
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+
+    volumes:
+      - /mnt/cryobs/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+
+
+  # -------------------------
+  # LOKI
+  # -------------------------
+
+  loki:
+    image: grafana/loki:3.7.0
+    container_name: loki
+    restart: unless-stopped
+
+    command:
+      - -config.file=/etc/loki/config.yml
+
+    volumes:
+      - /mnt/cryobs/loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+
+
+  # -------------------------
+  # ALLOY
+  # -------------------------
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: alloy
+    restart: unless-stopped
+
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+
+    volumes:
+      - /mnt/cryobs/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - alloy_data:/var/lib/alloy/data
+
+    depends_on:
+      - loki
+
+
+# -------------------------
+# PERSISTENT DATA
+# -------------------------
 
 volumes:
   prometheus_data:
   grafana_data:
+  loki_data:
+  alloy_data:
